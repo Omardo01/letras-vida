@@ -1,0 +1,18 @@
+{
+  "id": "/remoto",
+  "name": "Versículos en vivo",
+  "short_name": "En vivo",
+  "description": "Controla o mira las pantallas del auditorio desde el celular",
+  "start_url": "/remoto",
+  "scope": "/remoto",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "lang": "es",
+  "icons": [
+    { "src": "/remoto-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/remoto-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/remoto-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -15,7 +15,7 @@ export type HostOut =
 const HOT_MS = 450;
 const COLD_MS = 1500;
 const HOT_FOR = 5 * 60 * 1000;
-/** Sin ninguna orden en este tiempo se deja de preguntar (p. ej. el control quedó abierto toda la semana). */
+/** Sin órdenes ni cambios en pantalla en este tiempo se deja de preguntar (p. ej. el control quedó abierto toda la semana). */
 const PAUSE_AFTER = 3 * 60 * 60 * 1000;
 const HEARTBEAT = 30 * 1000;
 
@@ -26,6 +26,8 @@ let gen = 0;
 let seen = new Set<string>();
 let primed = false;
 let lastActivity = 0;
+/** Último cambio hecho en la PC: no acelera las consultas, pero evita la pausa (alguien puede estar solo viendo). */
+let lastChange = 0;
 let snapshot: RemoteSnapshot | null = null;
 let published = "";
 let lastPublish = 0;
@@ -73,7 +75,7 @@ async function loop(g: number) {
   if (g !== gen) return;
   if (Date.now() - lastPublish > HEARTBEAT || (snapshot && JSON.stringify(snapshot) !== published)) schedulePublish(0);
   const idle = Date.now() - lastActivity;
-  if (idle > PAUSE_AFTER) {
+  if (Math.min(idle, Date.now() - lastChange) > PAUSE_AFTER) {
     room = null;
     post({ type: "status", ok: true, paused: true });
     return;
@@ -96,6 +98,9 @@ self.onmessage = (e: MessageEvent<HostIn>) => {
     gen++;
   } else if (m.type === "snapshot") {
     snapshot = m.snapshot;
-    if (room && JSON.stringify(snapshot) !== published) schedulePublish(120);
+    if (JSON.stringify(snapshot) !== published) {
+      lastChange = Date.now();
+      if (room) schedulePublish(120);
+    }
   }
 };

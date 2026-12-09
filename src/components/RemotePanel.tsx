@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { renderSVG } from "uqr";
-import { isLocalHost, remoteLink } from "../lib/remote";
+import { isLocalHost, remoteLink, teleName, viewerCode, type Pairing } from "../lib/remote";
 import type { useRemoteHost } from "../hooks/useRemoteHost";
 
 type Remote = ReturnType<typeof useRemoteHost>;
@@ -47,14 +47,35 @@ export function RemoteButton({ remote, open, onToggle }: { remote: Remote; open:
   );
 }
 
+/** Qué abre el QR: "control", "todo" (todas las teles) o el número de una tele. */
+type ViewChoice = "control" | "todo" | number;
+
 /**
- * Emparejar el celular: QR con el enlace de esta PC, estado de la conexión y
- * opciones. El celular puede estar en el Wi-Fi o con datos; la PC necesita internet.
+ * Emparejar el celular: un QR por vista (control, o solo ver las teles),
+ * estado de la conexión y opciones. El celular puede estar en el Wi-Fi o con datos; la PC necesita internet.
  */
-export function RemotePanel({ remote, onClose }: { remote: Remote; onClose: () => void }) {
+export function RemotePanel({ remote, teles, onClose }: { remote: Remote; teles: number; onClose: () => void }) {
   const now = useNow(2000);
-  const link = remoteLink(remote.room);
-  const svg = useMemo(() => renderSVG(link, { border: 2, ecc: "M" }), [link]);
+  const [choice, setChoice] = useState<ViewChoice>("control");
+  const [viewer, setViewer] = useState<{ room: string; code: string } | null>(null);
+  useEffect(() => {
+    let stop = false;
+    const room = remote.room;
+    viewerCode(room).then((code) => !stop && setViewer({ room, code }));
+    return () => {
+      stop = true;
+    };
+  }, [remote.room]);
+  const views: { id: ViewChoice; label: string }[] = [
+    { id: "control", label: "Control" },
+    { id: "todo", label: teles > 1 ? "Ver todas las teles" : "Ver la pantalla" },
+    ...(teles > 1 ? Array.from({ length: teles }, (_, i) => ({ id: i + 1, label: teleName(i + 1, teles) })) : []),
+  ];
+  // Si se apagó una tele y su opción ya no existe, se ofrece la imagen completa.
+  const picked = views.some((v) => v.id === choice) ? choice : "todo";
+  const pairing: Pairing | null = picked === "control" ? { kind: "control", room: remote.room } : viewer?.room === remote.room ? { kind: "view", viewer: viewer.code, part: picked === "todo" ? null : picked } : null;
+  const link = pairing ? remoteLink(pairing) : "";
+  const svg = useMemo(() => (link ? renderSVG(link, { border: 2, ecc: "M" }) : ""), [link]);
   const [copied, setCopied] = useState(false);
   const local = isLocalHost();
   const { status, phone } = remote;
@@ -95,17 +116,34 @@ export function RemotePanel({ remote, onClose }: { remote: Remote; onClose: () =
         </button>
       </div>
 
+      <div role="group" aria-label="Qué abre el código" className="mb-4 flex flex-wrap gap-1.5">
+        {views.map((v) => (
+          <button
+            key={v.id}
+            onClick={() => setChoice(v.id)}
+            aria-pressed={picked === v.id}
+            className={clsx("rounded-lg border px-3 py-1.5 text-sm font-semibold", picked === v.id ? "border-accent bg-accent text-white" : "border-line hover:border-accent/60")}
+          >
+            {v.label}
+          </button>
+        ))}
+      </div>
+
       <div className="flex flex-wrap items-start gap-5">
         <div
-          className={clsx("w-48 shrink-0 overflow-hidden rounded-xl border border-line bg-white p-1", !remote.on && "opacity-30")}
+          className={clsx("min-h-48 w-48 shrink-0 overflow-hidden rounded-xl border border-line bg-white p-1", !remote.on && "opacity-30")}
           // El SVG lo genera uqr a partir del enlace (solo módulos negros sobre blanco).
           dangerouslySetInnerHTML={{ __html: svg }}
         />
         <div className="min-w-0 flex-1 space-y-2.5 text-sm">
           <ol className="list-decimal space-y-1 pl-5 text-ink">
-            <li>Abre la cámara del celular y apunta al código.</li>
-            <li>Toca el enlace que aparece: se abre el control en el navegador.</li>
-            <li>Listo: cambia versículos, limpia y pon el logo desde ahí. Puedes agregarlo a la pantalla de inicio.</li>
+            <li>Con la app <b>En vivo</b> instalada: ábrela y toca <b>Escanear código</b>.</li>
+            <li>Sin instalar: apunta al código con la cámara del celular y toca el enlace. Ahí mismo te dice cómo instalarla.</li>
+            <li>
+              {picked === "control"
+                ? "Este código controla: cambia versículos, limpia y pone el logo. Dáselo solo a quien opera."
+                : "Este código solo deja ver lo que sale en pantalla; no puede cambiar nada."}
+            </li>
           </ol>
           <p className="text-xs text-muted">El celular puede estar en el Wi-Fi de la iglesia o con datos; esta PC necesita internet. El enlace sirve todos los domingos hasta que cambies el código.</p>
           <div className="flex items-center gap-2">

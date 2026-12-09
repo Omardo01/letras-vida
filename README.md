@@ -90,13 +90,30 @@ navegador** (`BroadcastChannel`).
 
 ### Control desde el celular
 
-En `/envivo`, **📱 Celular** muestra un código QR. Se escanea con la cámara
-del teléfono y abre `/remoto`: cita tecleada, cuadrícula de versículos del
-capítulo, *‹ Anterior* / *Limpiar* / *Siguiente ›* abajo al alcance del
-pulgar, los modos sin versículo, las citas de hoy y los fondos. El celular
-puede estar en el Wi-Fi de la iglesia o con datos; la PC del control necesita
-internet. El código sirve cada domingo (se puede agregar a la pantalla de
-inicio) hasta que se pulse *Cambiar código*.
+En `/envivo`, **📱 Celular** muestra un código QR por vista:
+
+- **Control**: cita tecleada, versículos del capítulo, *‹ Anterior* / *Limpiar* /
+  *Siguiente ›*, los modos sin versículo, las citas de hoy y los fondos.
+- **Ver todas las teles** / **Tele izquierda** / **Tele derecha**: solo mirar lo
+  que sale, con el versículo en letra grande. Lleva otro código, derivado del de
+  control en un solo sentido, que no puede mandar órdenes.
+
+El celular abre `/remoto`, una app aparte (`remoto.html` + `remoto.webmanifest`)
+que se instala como **En vivo** y trae su propio lector de QR
+(`src/components/remote/QrScanner.tsx`). En iPhone la app instalada no comparte
+datos con Safari: se instala desde *Compartir → Agregar a inicio* y el código se
+escanea ya dentro de ella. Si la cámara en vivo falla, se puede tomar una foto
+del código o pegar el enlace.
+
+El diseño sigue el espacio disponible, no el modelo (`src/hooks/usePose.ts`), y
+está hecho a las medidas del iPhone Duo: cerrado es una columna; abierto en
+horizontal, dos páginas (lo que sale / lo que se puede poner); abierto en
+vertical o a medio doblar sobre la mesa, las teles arriba y los controles abajo.
+El doblez cae siempre entre las dos mitades.
+
+El celular puede estar en el Wi-Fi de la iglesia o con datos; la PC del control
+necesita internet. El código sirve cada domingo hasta que se pulse *Cambiar
+código*.
 
 Una página web no puede recibir conexiones, así que celular y PC se encuentran
 en un buzón del servidor (`api/remote.ts`, núcleo en `api/_remote.ts`): el
@@ -105,8 +122,8 @@ Chrome no la frene si el control queda tapado); la PC publica lo que hay en
 pantalla y el celular lo lee. El buzón usa el **Runtime Cache de Vercel** (en
 todos los planes, sin configurar nada; Hobby incluye 1 M lecturas y 200 K
 escrituras al mes). Si se conecta **Upstash Redis** al proyecto
-(`KV_REST_API_URL`/`KV_REST_API_TOKEN`), usa ese. Tras 3 h sin órdenes la PC
-deja de preguntar hasta que se pulse *Reanudar*. En desarrollo el buzón vive en
+(`KV_REST_API_URL`/`KV_REST_API_TOKEN`), usa ese. Tras 3 h sin órdenes
+ni cambios en pantalla la PC deja de preguntar hasta que se pulse *Reanudar*. En desarrollo el buzón vive en
 la memoria del servidor de Vite.
 
 ## Diseño

@@ -8,7 +8,9 @@
  * que funciona con el celular en el Wi-Fi de la iglesia o con datos.
  *
  * La sala es un código aleatorio (≥ 128 bits) que viaja en el QR: quien lo
- * tiene, controla. Este archivo no depende de Node ni del navegador: lo usan
+ * tiene, controla. Los QR de «solo ver las teles» llevan otro código derivado
+ * de ese en un solo sentido (viewerCode): sirve para leer lo que hay en
+ * pantalla, no para mandar órdenes ni para deducir la sala. Este archivo no depende de Node ni del navegador: lo usan
  * la función de Vercel (api/remote.ts) y el servidor de desarrollo de Vite.
  */
 
@@ -34,6 +36,17 @@ export interface QueuedCommand {
   cmd: RemoteCommand;
 }
 
+/** Con qué dibujar en el celular lo mismo que sale en las teles. */
+export interface RemoteStage {
+  slide: { id: string; kind: "verse" | "title"; label: string; text: string; fontSize?: number } | null;
+  /** Diseño (ver src/lib/design.ts); un logo subido por el usuario no viaja: va null y `ownLogo`. */
+  design: Record<string, unknown>;
+  ownLogo: boolean;
+  /** Cuántas teles unidas forman la imagen (1 = pantalla única o espejo) y proporción de cada una. */
+  of: number;
+  aspect: number;
+}
+
 /** Lo que la PC publica para que el celular sepa qué hay en pantalla y qué puede tocar. */
 export interface RemoteSnapshot {
   current: { id: string; label: string; text: string } | null;
@@ -46,13 +59,16 @@ export interface RemoteSnapshot {
   /** Ventanas de salida encendidas. */
   screens: number;
   version: string;
+  stage?: RemoteStage;
 }
 
 export type RemoteRequest =
   | { op: "send"; room: string; cmds: { id: string; cmd: RemoteCommand }[] }
   | { op: "poll"; room: string }
   | { op: "publish"; room: string; snapshot: RemoteSnapshot }
-  | { op: "watch"; room: string };
+  /** El control lee con su sala; una vista de «solo ver», con su código de espectador. */
+  | { op: "watch"; room: string }
+  | { op: "watch"; viewer: string };
 
 export interface PollResponse {
   cmds: QueuedCommand[];
@@ -84,7 +100,18 @@ const INBOX_MAX = 40;
 const SNAPSHOT_MAX_BYTES = 120_000;
 
 const inboxKey = (room: string) => `remote:${room}:in`;
-const snapshotKey = (room: string) => `remote:${room}:out`;
+const snapshotKey = (viewer: string) => `remote:${viewer}:out`;
+
+/** Código de espectador de una sala: SHA-256 recortado a 128 bits (de aquí no se puede volver a la sala). */
+export async function viewerCode(room: string): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`letrasvida:ver:${room}`)));
+  return btoa(String.fromCharCode(...hash.slice(0, 16))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function readSnapshot(viewer: string, store: RemoteStore, now: number): Promise<WatchResponse> {
+  const v = await store.get(snapshotKey(viewer));
+  return isObj(v) ? { snapshot: v.snapshot as RemoteSnapshot, at: v.at as number, now } : { snapshot: null, at: null, now };
+}
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown, max: number) => typeof v === "string" && v.length <= max;
@@ -114,6 +141,10 @@ function validCommand(c: unknown): c is RemoteCommand {
 const bad = (message: string) => ({ status: 400, body: { error: message } });
 
 export async function handleRemote(req: unknown, store: RemoteStore, now = Date.now()): Promise<{ status: number; body: unknown }> {
+  if (isObj(req) && req.op === "watch" && req.room === undefined) {
+    if (typeof req.viewer !== "string" || !ROOM.test(req.viewer)) return bad("código inválido");
+    return { status: 200, body: await readSnapshot(req.viewer, store, now) };
+  }
   if (!isObj(req) || typeof req.room !== "string" || !ROOM.test(req.room)) return bad("sala inválida");
   const room = req.room;
 
@@ -140,14 +171,11 @@ export async function handleRemote(req: unknown, store: RemoteStore, now = Date.
     case "publish": {
       if (!isObj(req.snapshot)) return bad("foto inválida");
       if (JSON.stringify(req.snapshot).length > SNAPSHOT_MAX_BYTES) return { status: 413, body: { error: "foto demasiado grande" } };
-      await store.set(snapshotKey(room), { snapshot: req.snapshot, at: now }, SNAPSHOT_TTL);
+      await store.set(snapshotKey(await viewerCode(room)), { snapshot: req.snapshot, at: now }, SNAPSHOT_TTL);
       return { status: 200, body: { ok: true, now, store: store.name } };
     }
-    case "watch": {
-      const v = await store.get(snapshotKey(room));
-      const body: WatchResponse = isObj(v) ? { snapshot: v.snapshot as RemoteSnapshot, at: v.at as number, now } : { snapshot: null, at: null, now };
-      return { status: 200, body };
-    }
+    case "watch":
+      return { status: 200, body: await readSnapshot(await viewerCode(room), store, now) };
     default:
       return bad("operación desconocida");
   }

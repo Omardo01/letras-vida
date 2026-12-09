@@ -13,6 +13,7 @@ import { RemoteButton, RemotePanel } from "./components/RemotePanel";
 import { useRemoteHost } from "./hooks/useRemoteHost";
 import { BUILTIN_BACKGROUNDS, listBackgrounds, type Background } from "./lib/backgrounds";
 import type { RemoteCommand, RemoteSnapshot } from "./lib/remote";
+import { loadSplit } from "./lib/live";
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
@@ -85,8 +86,14 @@ export function LiveControlPage() {
       cancelled = true;
     };
   }, [cur, info, chapterCtx]);
-  const screens = Object.keys(live.outputs).length;
+  const outputs = Object.values(live.outputs);
+  const screens = outputs.length;
+  // Cuántas teles forman la imagen: las encendidas o, si están apagadas, las del último lanzamiento.
+  const teles = outputs.length ? Math.max(...outputs.map((o) => o.of)) : loadSplit("letrasvida-live-1").of;
+  const teleAspect = teles > 1 ? live.layout.aspect : outputs[0] ? outputs[0].width / outputs[0].height : 16 / 9;
   const versionShort = VERSIONS.find((v) => v.abbr === version)?.short ?? version;
+  // Un logo subido pesa demasiado para mandarlo en cada foto.
+  const ownLogo = Boolean(design.logo?.startsWith("data:"));
   const snapshot = useMemo<RemoteSnapshot>(() => {
     const onChapter = Boolean(cur && chapterCtx && cur.bookId === chapterCtx.bookId && cur.chapter === chapterCtx.chapter);
     return {
@@ -100,8 +107,15 @@ export function LiveControlPage() {
       background: live.background?.id ?? null,
       screens,
       version: versionShort,
+      stage: {
+        slide: cur ? { id: cur.id, kind: cur.kind, label: cur.label, text: cur.text, fontSize: cur.fontSize } : null,
+        design: { ...design, logo: ownLogo ? null : design.logo },
+        ownLogo,
+        of: teles,
+        aspect: teleAspect,
+      },
     };
-  }, [cur, chapterCtx, live.idle, today, backgrounds, live.background, screens, versionShort]);
+  }, [cur, chapterCtx, live.idle, today, backgrounds, live.background, screens, versionShort, design, ownLogo, teles, teleAspect]);
 
   const onRemote = (cmd: RemoteCommand) => {
     switch (cmd.type) {
@@ -156,7 +170,7 @@ export function LiveControlPage() {
         </div>
       </header>
 
-      {remoteOpen && <RemotePanel remote={remote} onClose={() => setRemoteOpen(false)} />}
+      {remoteOpen && <RemotePanel remote={remote} teles={teles} onClose={() => setRemoteOpen(false)} />}
 
       <ScreenBar current={live.current} idle={live.idle} onIdle={live.showIdle} background={live.background} onBackground={live.setBackground} refreshKey={tab} />
 

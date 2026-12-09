@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ensureFont, loadDesign, normalizeDesign, type Design } from "./lib/design";
 import { idleAnimated, idleHidesMedia, loadCalibration, loadLayout, loadOutputName, loadSplit, LocalLive, monitorLabel, outputId, saveCalibration, saveOutputName, saveSplit, SPLIT_OPTIONS, splitLabel, targetFromUrl, tramoAspect, tramoRect, type Calibration, type IdleMode, type LiveLayout, type LiveState, type OutputInfo, type Split } from "./lib/live";
-import { drawLogo, drawPattern, drawSlide, IN_SECONDS, loadLogo, OUT_SECONDS } from "./lib/render";
+import { drawPattern, drawSlide, IN_SECONDS, loadLogo, OUT_SECONDS } from "./lib/render";
 import type { Slide } from "./lib/slides";
 import { builtinUrl, getBackgroundBlob } from "./lib/backgrounds";
-import { drawChristmas } from "./lib/christmas";
+import { drawIdle } from "./lib/stage";
 import { findScreen } from "./lib/screens";
 
 /** Monitor asignado por el control al lanzar (null = ventana abierta a mano); fijo mientras viva la ventana. */
@@ -145,22 +145,8 @@ export function LivePage() {
 
       if (layoutRef.current.pattern) {
         drawPattern(ctx, W, H, of, design.fontFamily);
-      } else if (!slide && current.current.idle === "logo-xmas") {
-        drawChristmas(ctx, W, H, of, logoRef.current, current.current.design.logo, Math.max(0, (clock() - current.current.at) / 1000), t ?? 10);
       } else if (!slide) {
-        // Reposo: negro, fondo del diseño (o el video), o logo centrado sobre uno u otro.
-        const idle = current.current.idle;
-        const black = idle === "black" || idle === "logo-black";
-        if (black || !hasMedia) {
-          ctx.fillStyle = black || design.background === "transparent" ? "#000000" : design.background;
-          ctx.fillRect(0, 0, W, H);
-        }
-        const logo = logoRef.current;
-        if ((idle === "logo" || idle === "logo-anim" || idle === "logo-black") && logo) {
-          // Un logo por tele: al centro de la composición lo partiría la unión.
-          const h = Math.min(H * 0.42, (tw * 0.4 * logo.naturalHeight) / logo.naturalWidth);
-          for (let i = 0; i < of; i++) drawLogo(ctx, logo, (i + 0.5) * tw, H / 2, h, design, idle === "logo-anim" ? (t ?? 10) : undefined);
-        }
+        drawIdle(ctx, W, H, of, { idle: current.current.idle, design, logo: logoRef.current, hasMedia, scene: Math.max(0, (clock() - current.current.at) / 1000), t });
       } else {
         const d = hasMedia ? { ...design, background: "transparent" } : design;
         drawSlide(ctx, W, H, d, slide, logoRef.current, t == null ? undefined : { t, outStart: outStart ?? Infinity });

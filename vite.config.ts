@@ -33,6 +33,12 @@ function remoteDevApi(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
+  build: {
+    rolldownOptions: {
+      // Dos páginas: la app de escritorio y la del celular (/remoto), que se instala aparte y solo carga lo suyo.
+      input: { main: "index.html", remoto: "remoto.html" },
+    },
+  },
   plugins: [
     remoteDevApi(),
     react(),

@@ -48,6 +48,7 @@ export function LivePanel({ apiRef, connected, current, resolve, chapterInfo, on
   const [error, setError] = useState<string | null>(null);
   const [ctx, setCtx] = useState<(ChapterInfo & { bookId: string }) | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const lastShown = useRef<Slide | null>(null);
   const scr = useScreens();
   const [powerMsg, setPowerMsg] = useState<string | null>(null);
   const on = Object.values(outputs);
@@ -149,12 +150,12 @@ export function LivePanel({ apiRef, connected, current, resolve, chapterInfo, on
     if (await showRef(t)) inputRef.current?.select();
   };
 
-  /** Un versículo más o menos que el que está en pantalla, aunque se salga de lo tecleado. */
+  /** Un versículo más o menos que el que está en pantalla (o el último que estuvo, si se limpió), aunque se salga de lo tecleado. */
   const stepVerse = async (delta: 1 | -1) => {
-    const inQueue = queue.findIndex((q) => q.id === current?.id);
+    const s = current ?? lastShown.current;
+    const inQueue = queue.findIndex((q) => q.id === s?.id);
     const next = inQueue >= 0 ? inQueue + delta : -1;
     if (next >= 0 && next < queue.length) return showAt(next);
-    const s = current;
     if (!s?.bookId || !s.chapter || !s.verseFrom || !s.verseTo) return;
     const name = BOOK_BY_ID.get(s.bookId)?.name ?? s.bookName ?? "";
     const info = ctx && ctx.bookId === s.bookId && ctx.chapter === s.chapter ? ctx : await chapterInfo(s.bookId, s.chapter);
@@ -201,6 +202,7 @@ export function LivePanel({ apiRef, connected, current, resolve, chapterInfo, on
   const onScreen = (n: number) => Boolean(current && current.bookId === ctx?.bookId && current.chapter === ctx?.chapter && current.verseFrom != null && current.verseTo != null && n >= current.verseFrom && n <= current.verseTo);
 
   useEffect(() => {
+    if (current) lastShown.current = current;
     // Si el slide en pantalla vino de otro lado (lista principal), no marcamos la cola pero sí el capítulo.
     if (current && !queue.some((q) => q.id === current.id)) setIndex(-1);
     syncCtx(current ?? undefined);

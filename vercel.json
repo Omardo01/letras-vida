@@ -2,6 +2,6 @@
   "rewrites": [
     { "source": "/live", "destination": "/index.html" },
     { "source": "/envivo", "destination": "/index.html" },
-    { "source": "/remoto", "destination": "/index.html" }
+    { "source": "/remoto", "destination": "/remoto.html" }
   ]
 }
