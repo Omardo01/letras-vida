@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import clsx from "clsx";
 import { BUILTIN_BACKGROUNDS, listBackgrounds, type Background } from "../lib/backgrounds";
-import { IDLE_OPTIONS, type IdleMode } from "../lib/live";
+import { IDLE_ICONS as ICONS, IDLE_OPTIONS, idleHidesMedia, type IdleMode } from "../lib/live";
 import type { Slide } from "../lib/slides";
 
 type BgChoice = { id: string; kind: "video" | "image" } | null;
@@ -16,8 +16,6 @@ interface Props {
   /** Cambia cuando pueden haber subido fondos nuevos (vuelve a leer la lista). */
   refreshKey: string;
 }
-
-const ICONS: Record<IdleMode, string> = { background: "▦", logo: "◉", "logo-anim": "✦", "logo-black": "◐", black: "■" };
 
 /**
  * Barra fija del control: qué hay en las teles y, con un clic, solo el
@@ -46,7 +44,7 @@ export function ScreenBar({ current, idle, onIdle, background, onBackground, ref
                 {ICONS[idle]} {idleLabel}
               </span>
             )}
-            {bgName && idle !== "black" && idle !== "logo-black" && <span className="truncate text-xs font-normal text-muted">· fondo {bgName}</span>}
+            {bgName && !idleHidesMedia(idle) && <span className="truncate text-xs font-normal text-muted">· fondo {bgName}</span>}
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">

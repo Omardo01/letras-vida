@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { ensureFont, loadDesign, normalizeDesign, type Design } from "./lib/design";
-import { loadCalibration, loadLayout, loadOutputName, loadSplit, LocalLive, monitorLabel, outputId, saveCalibration, saveOutputName, saveSplit, SPLIT_OPTIONS, splitLabel, targetFromUrl, tramoAspect, tramoRect, type Calibration, type IdleMode, type LiveLayout, type LiveState, type OutputInfo, type Split } from "./lib/live";
+import { idleAnimated, idleHidesMedia, loadCalibration, loadLayout, loadOutputName, loadSplit, LocalLive, monitorLabel, outputId, saveCalibration, saveOutputName, saveSplit, SPLIT_OPTIONS, splitLabel, targetFromUrl, tramoAspect, tramoRect, type Calibration, type IdleMode, type LiveLayout, type LiveState, type OutputInfo, type Split } from "./lib/live";
 import { drawLogo, drawPattern, drawSlide, IN_SECONDS, loadLogo, OUT_SECONDS } from "./lib/render";
 import type { Slide } from "./lib/slides";
 import { builtinUrl, getBackgroundBlob } from "./lib/backgrounds";
+import { drawChristmas } from "./lib/christmas";
 import { findScreen } from "./lib/screens";
 
 /** Monitor asignado por el control al lanzar (null = ventana abierta a mano); fijo mientras viva la ventana. */
 const target = targetFromUrl();
+
+/** Reloj de pared en ms con resolución fina: el mismo en todas las ventanas de la PC (escenas que cruzan la unión). */
+const clock = () => performance.timeOrigin + performance.now();
 
 /**
  * Pantalla de salida: ocupa toda la ventana y dibuja lo que mande el control.
@@ -86,7 +90,8 @@ export function LivePage() {
     if (hintTimer.current) window.clearTimeout(hintTimer.current);
     hintTimer.current = window.setTimeout(() => setHint(false), 4000);
   };
-  const current = useRef<{ slide: Slide | null; design: Design; idle: IdleMode; background: LiveState["background"] }>({ slide: null, design: loadDesign(), idle: "background", background: null });
+  /** `at` = cuándo empezó lo que está en pantalla (reloj común para la escena navideña). */
+  const current = useRef<{ slide: Slide | null; design: Design; idle: IdleMode; background: LiveState["background"]; at: number }>({ slide: null, design: loadDesign(), idle: "background", background: null, at: clock() });
   const [media, setMedia] = useState<{ id: string; kind: "video" | "image"; url: string } | null>(null);
   const [mediaHidden, setMediaHidden] = useState(false);
   const mediaRef = useRef<{ id: string; url: string } | null>(null);
@@ -140,6 +145,8 @@ export function LivePage() {
 
       if (layoutRef.current.pattern) {
         drawPattern(ctx, W, H, of, design.fontFamily);
+      } else if (!slide && current.current.idle === "logo-xmas") {
+        drawChristmas(ctx, W, H, of, logoRef.current, current.current.design.logo, Math.max(0, (clock() - current.current.at) / 1000), t ?? 10);
       } else if (!slide) {
         // Reposo: negro, fondo del diseño (o el video), o logo centrado sobre uno u otro.
         const idle = current.current.idle;
@@ -189,13 +196,17 @@ export function LivePage() {
     };
 
     const transition = async (next: Slide | null, design: Design, idle: IdleMode, background: LiveState["background"], at: number) => {
-      stopAnim();
-      const prev = current.current.slide;
-      if (design.logo !== current.current.design.logo) logoRef.current = await loadLogo(design.logo);
-      if (design.fontFamily !== current.current.design.fontFamily) await ensureFont(design.fontFamily);
-      current.current = { slide: next, design, idle, background };
-      setMediaHidden(!next && (idle === "black" || idle === "logo-black"));
+      const was = current.current;
+      // Mismo reposo animado (p. ej. cambiaron el fondo o el diseño): sigue corriendo, sin volver a entrar.
+      const keep = !was.slide && !next && was.idle === idle && idleAnimated(idle) && anim.current.raf != null;
+      if (!keep) stopAnim();
+      const prev = was.slide;
+      if (design.logo !== was.design.logo) logoRef.current = await loadLogo(design.logo);
+      if (design.fontFamily !== was.design.fontFamily) await ensureFont(design.fontFamily);
+      current.current = { slide: next, design, idle, background, at: keep ? was.at : at };
+      setMediaHidden(!next && idleHidesMedia(idle));
       await syncMedia(background, at);
+      if (keep) return;
 
       const run = (slide: Slide | null, seconds: number, draw: (t: number) => void) =>
         new Promise<void>((resolve) => {
@@ -221,11 +232,11 @@ export function LivePage() {
       if (next) {
         await run(next, IN_SECONDS + 0.3, (t) => paint(next, design, t));
         if (current.current.slide === next) paint(next, design);
-      } else if (idle === "logo-anim") {
+      } else if (idleAnimated(idle)) {
         // Sin fin: lo corta stopAnim() en cuanto llega otra cosa.
         const start = performance.now();
         const tick = () => {
-          paint(null, design, (performance.now() - start) / 1000);
+          paint(null, current.current.design, (performance.now() - start) / 1000);
           anim.current.raf = requestAnimationFrame(tick);
         };
         tick();

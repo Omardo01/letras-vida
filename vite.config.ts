@@ -2,10 +2,39 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
+import type { Plugin } from "vite";
+import { handleRemote, memoryStore } from "./api/_remote.ts";
+
+/** En desarrollo, /api/remote (el buzón del control remoto) vive en memoria del servidor de Vite. */
+function remoteDevApi(): Plugin {
+  const store = memoryStore("memoria (desarrollo)");
+  return {
+    name: "remote-dev-api",
+    configureServer(server) {
+      server.middlewares.use("/api/remote", (req, res) => {
+        let raw = "";
+        req.on("data", (chunk) => (raw += chunk));
+        req.on("end", async () => {
+          let result: { status: number; body: unknown };
+          try {
+            result = await handleRemote(JSON.parse(raw || "null"), store);
+          } catch {
+            result = { status: 400, body: { error: "JSON inválido" } };
+          }
+          res.statusCode = result.status;
+          res.setHeader("content-type", "application/json; charset=utf-8");
+          res.setHeader("cache-control", "no-store");
+          res.end(JSON.stringify(result.body));
+        });
+      });
+    },
+  };
+}
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
+    remoteDevApi(),
     react(),
     tailwindcss(),
     VitePWA({

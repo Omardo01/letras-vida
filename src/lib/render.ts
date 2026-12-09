@@ -18,6 +18,29 @@ const PILL_H = 70;
 const EDGE = 24;
 /** Interlineado (× tamaño de letra): más apretado que el de un párrafo para que quepan letras grandes. */
 const LINE_HEIGHT = 1.3;
+/** Ancho mínimo del lienzo en unidades: una pantalla más angosta que 16:9 (16:10, 4:3) crece en alto. */
+const NARROW_W = 1000;
+
+/**
+ * Cómo se acomoda el diseño (pensado para 32:9, 2000×563 unidades) en una
+ * pantalla de W×H píxeles. La escala sale del alto, así que el diseño llena
+ * la pantalla en vez de quedar en una franja: en una sola tele 16:9 el lienzo
+ * mide ~1000 unidades de ancho y la caja se angosta conservando los márgenes;
+ * en una más alta que 16:9 la caja crece hacia abajo.
+ */
+export function canvasLayout(W: number, H: number, design: Design) {
+  const S = Math.min(H / REF_H, W / NARROW_W);
+  const RW = W / S;
+  const RH = H / S;
+  return {
+    S,
+    /** Ancho y alto del lienzo en unidades de referencia. */
+    RW,
+    RH,
+    boxWidth: Math.max(200, design.boxWidth + RW - REF_W),
+    boxHeight: design.boxHeight + RH - REF_H,
+  };
+}
 
 export interface AnimState {
   /** Segundos desde el inicio del clip. */
@@ -26,13 +49,13 @@ export interface AnimState {
   outStart: number;
 }
 
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const easeOutCubic = (x: number) => 1 - Math.pow(1 - clamp01(x), 3);
+export const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+export const easeOutCubic = (x: number) => 1 - Math.pow(1 - clamp01(x), 3);
 const easeOutExpo = (x: number) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp01(x)));
 const easeInQuad = (x: number) => clamp01(x) ** 2;
 const easeInCubic = (x: number) => clamp01(x) ** 3;
 /** Resorte subamortiguado (stiffness 170, damping 14, mass 0.7), forma cerrada. */
-function spring(t: number): number {
+export function spring(t: number): number {
   if (t <= 0) return 0;
   const omega = Math.sqrt(170 / 0.7);
   const zeta = 14 / (2 * Math.sqrt(170 * 0.7));
@@ -196,8 +219,8 @@ export function drawSlide(
   logo: HTMLImageElement | null,
   anim?: AnimState,
 ) {
-  const S = W / REF_W;
-  const offY = (H - REF_H * S) / 2; // centra el diseño si la pantalla no es 3.55:1
+  const L = canvasLayout(W, H, design);
+  const S = L.S;
   // Las sombras no siguen la transformación del canvas: se escalan a mano (la salida en vivo dibuja ya escalada por dpr).
   const px = Math.hypot(ctx.getTransform().c, ctx.getTransform().d) || 1;
   const t = anim?.t ?? 10;
@@ -219,10 +242,10 @@ export function drawSlide(
   }
 
   // La caja manda: logo y píldora se alinean con sus bordes (sin pegarse a la orilla de la pantalla).
-  const bw = design.boxWidth * S;
-  const bh = design.boxHeight * S;
+  const bw = L.boxWidth * S;
+  const bh = L.boxHeight * S;
   const bx = (W - bw) / 2;
-  const by = offY + BOX_TOP * S;
+  const by = BOX_TOP * S;
   const left = Math.max(bx, EDGE * S);
   const right = Math.min(bx + bw, W - EDGE * S);
 
@@ -231,7 +254,7 @@ export function drawSlide(
     const h = LOGO_H * S * design.logoScale;
     const w = (h * logo.naturalWidth) / logo.naturalHeight;
     ctx.globalAlpha = logoIn * logoOut;
-    ctx.drawImage(logo, left + (1 - logoIn) * -30 * S, offY + HEADER_MID * S - h / 2, w, h);
+    ctx.drawImage(logo, left + (1 - logoIn) * -30 * S, HEADER_MID * S - h / 2, w, h);
     ctx.globalAlpha = 1;
   }
 
@@ -245,7 +268,7 @@ export function drawSlide(
     const centered = design.pillAlign === "center";
     const width = Math.max((centered ? 520 : 300) * S, ctx.measureText(slide.label).width + 96 * S);
     ctx.globalAlpha = clamp01(pillDrop * 1.6) * pillOut;
-    ctx.translate(centered ? W / 2 : right - width / 2, offY + HEADER_MID * S + dy);
+    ctx.translate(centered ? W / 2 : right - width / 2, HEADER_MID * S + dy);
     ctx.scale(scale, scale);
     ctx.shadowColor = "rgba(6, 40, 70, 0.22)";
     ctx.shadowBlur = 14 * S * px;

@@ -41,8 +41,9 @@ botones de un clic, y la pestaña *Fondos*.
    Cualquier slide de la lista tiene también un botón *En vivo*.
 3. La barra fija de arriba (*En pantalla*) dice qué hay en las teles y, con
    un clic, quita el versículo y deja **Solo fondo**, **Logo**, **Logo
-   animado** (entra, respira y lo cruza un brillo), **Logo sobre negro** o
-   **Negro**; lo último elegido es también lo que sale al limpiar. Debajo se
+   animado** (entra, respira y lo cruza un brillo), **Logo navideño** (fondo
+   blanco, el gorrito de Santa le cae en la cabeza al logo y caen copos de
+   nieve en los colores del logo), **Logo sobre negro** o **Negro**; lo último elegido es también lo que sale al limpiar. Debajo se
    cambia el fondo en movimiento sin ir a la pestaña *Fondos*. Con teles
    unidas el logo va al centro de cada tele, no partido por la unión.
 4. Cambios de diseño se reflejan en la salida al instante.
@@ -84,10 +85,29 @@ reproducen en bucle detrás del versículo, partido entre las pantallas y
 arrancando en el mismo punto. Con fondo activo el diseño se dibuja con fondo
 transparente. Recomendado: MP4 H.264 ≤ 100 MB.
 
-Hoy el control y la salida se comunican dentro del **mismo navegador**
-(`BroadcastChannel`). Controlar desde el celular o desde el WebView de
-ProPresenter requiere un relevo (Upstash Redis en Vercel o similar); está
-previsto pero no incluido.
+El control y las ventanas de salida se comunican dentro del **mismo
+navegador** (`BroadcastChannel`).
+
+### Control desde el celular
+
+En `/envivo`, **📱 Celular** muestra un código QR. Se escanea con la cámara
+del teléfono y abre `/remoto`: cita tecleada, cuadrícula de versículos del
+capítulo, *‹ Anterior* / *Limpiar* / *Siguiente ›* abajo al alcance del
+pulgar, los modos sin versículo, las citas de hoy y los fondos. El celular
+puede estar en el Wi-Fi de la iglesia o con datos; la PC del control necesita
+internet. El código sirve cada domingo (se puede agregar a la pantalla de
+inicio) hasta que se pulse *Cambiar código*.
+
+Una página web no puede recibir conexiones, así que celular y PC se encuentran
+en un buzón del servidor (`api/remote.ts`, núcleo en `api/_remote.ts`): el
+celular deja órdenes y la PC las recoge cada ~½ s (desde un *worker*, para que
+Chrome no la frene si el control queda tapado); la PC publica lo que hay en
+pantalla y el celular lo lee. El buzón usa el **Runtime Cache de Vercel** (en
+todos los planes, sin configurar nada; Hobby incluye 1 M lecturas y 200 K
+escrituras al mes). Si se conecta **Upstash Redis** al proyecto
+(`KV_REST_API_URL`/`KV_REST_API_TOKEN`), usa ese. Tras 3 h sin órdenes la PC
+deja de preguntar hasta que se pulse *Reanudar*. En desarrollo el buzón vive en
+la memoria del servidor de Vite.
 
 ## Diseño
 
@@ -100,6 +120,11 @@ parejos, la cita arriba a la derecha para que la unión de las teles no la
 parta (*Posición de la cita → Centro* para una sola pantalla) y nada que
 cambie de izquierda a derecha en la caja, para que una tele no parezca más
 clara que la otra.
+
+En otra proporción el diseño se acomoda solo y llena la pantalla: en **una sola
+tele 16:9** (salida única, espejo o PNG 1920×1080) usa todo el alto con la
+caja más angosta y los mismos márgenes; en una más alta (16:10, 4:3) la caja
+crece hacia abajo.
 
 ## Desarrollo
 

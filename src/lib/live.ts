@@ -2,12 +2,21 @@ import type { Design } from "./design";
 import type { Slide } from "./slides";
 
 /** Qué muestra la salida cuando no hay versículo. */
-export type IdleMode = "black" | "background" | "logo" | "logo-anim" | "logo-black";
+export type IdleMode = "black" | "background" | "logo" | "logo-anim" | "logo-xmas" | "logo-black";
+
+export const IDLE_ICONS: Record<IdleMode, string> = { background: "▦", logo: "◉", "logo-anim": "✦", "logo-xmas": "❄", "logo-black": "◐", black: "■" };
+
+/** Modos de reposo que tapan el fondo en movimiento (dibujan su propio fondo o negro). */
+export const idleHidesMedia = (mode: IdleMode) => mode === "black" || mode === "logo-black" || mode === "logo-xmas";
+
+/** Modos de reposo que se animan sin fin. */
+export const idleAnimated = (mode: IdleMode) => mode === "logo-anim" || mode === "logo-xmas";
 
 export const IDLE_OPTIONS: { mode: IdleMode; label: string; hint: string }[] = [
   { mode: "background", label: "Solo fondo", hint: "El fondo en movimiento (o el color de fondo del diseño), sin texto" },
   { mode: "logo", label: "Logo", hint: "El logo en el centro de cada tele, sobre el fondo" },
   { mode: "logo-anim", label: "Logo animado", hint: "El logo entra, queda respirando y de vez en cuando lo cruza un brillo" },
+  { mode: "logo-xmas", label: "Logo navideño", hint: "Fondo blanco, el logo con gorrito de Santa y copos de nieve cayendo" },
   { mode: "logo-black", label: "Logo sobre negro", hint: "El logo en el centro de cada tele, sobre negro" },
   { mode: "black", label: "Negro", hint: "Pantalla completamente negra" },
 ];

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import clsx from "clsx";
 import type { ChapterInfo } from "../lib/bible";
 import { ASPECT_OPTIONS, aspectLabel, DEFAULT_CAL, FIT_OPTIONS, SPLIT_OPTIONS, splitLabel, type Calibration, type LiveLayout, type OutputInfo, type Split } from "../lib/live";
@@ -8,7 +8,16 @@ import type { Slide } from "../lib/slides";
 import { useScreens } from "../hooks/useScreens";
 import { ScreenSetup } from "./ScreenSetup";
 
+/** Lo que el control remoto (celular) puede pedirle al panel. */
+export interface LivePanelApi {
+  /** Muestra una cita como si la hubieran tecleado aquí. */
+  showRef: (ref: string) => void;
+  step: (delta: 1 | -1) => void;
+}
+
 interface Props {
+  /** Se llena con las acciones del panel para el control remoto. */
+  apiRef?: RefObject<LivePanelApi | null>;
   connected: boolean;
   current: Slide | null;
   /** Convierte lo tecleado ("Juan 3:16-18") en slides listos. */
@@ -29,7 +38,7 @@ interface Props {
   onCalibrate: (id: string, cal: Calibration) => void;
 }
 
-export function LivePanel({ connected, current, resolve, chapterInfo, onShow, onClear, onOpenOutput, onLaunch, onCloseOutputs, onIdentify, onSwap, onAssign, onRename, outputs, layout, onLayout, onCalibrate }: Props) {
+export function LivePanel({ apiRef, connected, current, resolve, chapterInfo, onShow, onClear, onOpenOutput, onLaunch, onCloseOutputs, onIdentify, onSwap, onAssign, onRename, outputs, layout, onLayout, onCalibrate }: Props) {
   const [config, setConfig] = useState(false);
   const [tuning, setTuning] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -177,6 +186,17 @@ export function LivePanel({ connected, current, resolve, chapterInfo, onShow, on
       onClear();
     }
   };
+
+  useEffect(() => {
+    if (!apiRef) return;
+    apiRef.current = {
+      showRef: (ref) => {
+        setText(ref);
+        void showRef(ref);
+      },
+      step: (delta) => void stepVerse(delta),
+    };
+  });
 
   const onScreen = (n: number) => Boolean(current && current.bookId === ctx?.bookId && current.chapter === ctx?.chapter && current.verseFrom != null && current.verseTo != null && n >= current.verseFrom && n <= current.verseTo);
 
